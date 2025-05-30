@@ -5,14 +5,17 @@ import { Buffer } from 'buffer';
 import { isSupportedFile } from './utils/index';
 
 // Stream version
-export const readFileStream = (filePath: string, encoding = 'utf8') => {
+export const readFileStream = (filePath: string, encoding?: string) => {
   const dirtyFile = getDirtyFileFromVscode(filePath);
 
   if (dirtyFile) {
     console.log('[Stream]Reading Dirty file:', filePath);
     const stream = new Readable({ encoding });
-    stream.push(dirtyFile.getText());
-    stream.push(null);
+    setImmediate(() => {
+      stream.emit('open');
+      stream.push(dirtyFile.getText());
+      stream.push(null);
+    });
     return stream;
   }
 
@@ -33,9 +36,7 @@ export const readFile = (filePath: string): Promise<Buffer> => {
   return readFileFromFileSystem(filePath);
 };
 
-const readFileFromVscodeWorkspace = (
-  filePath: string | vscode.TextDocument
-) => {
+const readFileFromVscodeWorkspace = (filePath: string | vscode.TextDocument) => {
   return new Promise<Buffer>(async (resolve, reject) => {
     let doc: vscode.TextDocument;
     try {

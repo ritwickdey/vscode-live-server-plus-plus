@@ -1,7 +1,7 @@
 {
   "name": "vscode-live-server-plus-plus",
-  "displayName": "vscode-live-server-plus-plus",
-  "description": "It's Truly Live",
+  "displayName": "Live Server++",
+  "description": "Static Server for your HTML CSS Project. It's Truly Live",
   "version": "0.0.1",
   "publisher": "ritwickdey",
   "engines": {
@@ -12,12 +12,13 @@
     "email": "ritwickdey@outlook.com",
     "url": "https://ritwickdey.github.io"
   },
+  "icon": "images/vscode-live-server-plus-plus.png",
   "categories": [
     "Other"
   ],
   "preview": true,
   "galleryBanner": {
-    "color": "#41205f",
+    "color": "#3c1c59",
     "theme": "dark"
   },
   "bugs": {
@@ -80,7 +81,7 @@
         },
         "liveServer++.root": {
           "type": "string",
-          "default": "/",
+          "default": "./",
           "pattern": "./|/[^\\/]",
           "description": "Change root of Live Server.\nE.g.: ./subfolder1/subfolder2"
         },
@@ -93,6 +94,16 @@
           "type": "string",
           "default": "index.html",
           "description": "Index File of server"
+        },
+        "liveServer++.reloadingStrategy": {
+          "type": "string",
+          "default": "hot",
+          "enum": [
+            "hot",
+            "partial-reload",
+            "reload"
+          ],
+          "description": "Reloading Strategy.\n'hot' = Inplace DOM update[Experimental] \n 'partial-reload' = Reload DOM without refreshing page\n 'reload'= Full page reload"
         }
       }
     }
@@ -109,9 +120,8 @@
     "vscode": "^1.1.28"
   },
   "dependencies": {
-    "diff-dom": "^4.1.3",
     "mime-types": "^2.1.22",
     "open": "^6.1.0",
-    "ws": "^6.2.1"
+    "ws": "^7.4.6"
   }
 }

@@ -1,4 +1,5 @@
 import { Event } from 'vscode';
+import { ReloadingStrategy } from '../../extension/utils/extensionConfig';
 
 export type LSPPServerErrorCodes =
   | 'serverIsAlreadyRunning'
@@ -40,4 +41,6 @@ export interface ILiveServerPlusPlusConfig {
   port?: number;
   subpath?: string;
   debounceTimeout?: number;
+  indexFile?: string;
+  reloadingStrategy?: ReloadingStrategy;
 }

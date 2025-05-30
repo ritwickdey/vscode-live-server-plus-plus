@@ -17,17 +17,28 @@ import {
 } from './types';
 import { LSPPError } from './LSPPError';
 import { urlJoin } from '../extension/utils/urlJoin';
+import { ReloadingStrategy } from '../extension/utils/extensionConfig';
+
+interface IWsWatcher {
+  watchingPaths: string[]; //relative paths
+  client: WebSocket;
+}
+
+type BroadcastActions = 'hot' | 'partial-reload' | 'reload' | 'refreshcss';
 
 export class LiveServerPlusPlus implements ILiveServerPlusPlus {
   port!: number;
   private cwd: string | undefined;
   private server: http.Server | undefined;
   private ws: WebSocket.Server | undefined;
+  private indexFile!: string;
   private debounceTimeout!: number;
+  private reloadingStrategy!: ReloadingStrategy;
   private goLiveEvent: vscode.EventEmitter<GoLiveEvent>;
   private goOfflineEvent: vscode.EventEmitter<GoOfflineEvent>;
   private serverErrorEvent: vscode.EventEmitter<ServerErrorEvent>;
   private middlewares: IMiddlewareTypes[] = [];
+  private wsWatcherList: IWsWatcher[] = [];
 
   constructor(config: ILiveServerPlusPlusConfig) {
     this.init(config);
@@ -111,8 +122,10 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
 
   private init(config: ILiveServerPlusPlusConfig) {
     this.cwd = config.cwd;
+    this.indexFile = config.indexFile || 'index.html';
     this.port = config.port || 9000;
     this.debounceTimeout = config.debounceTimeout || 400;
+    this.reloadingStrategy = config.reloadingStrategy || 'hot';
   }
 
   private registerOnChangeReload() {
@@ -122,17 +135,36 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
       clearTimeout(timeout);
       timeout = setTimeout(() => {
         const fileName = event.document.fileName;
-        const extName = path.extname(fileName);
+        const action = this.getReloadingActionType(fileName);
         const filePathFromRoot = urlJoin(fileName.replace(this.cwd!, '')); // bit tricky. This will change Windows's \ to /
         this.broadcastWs(
           {
-            dom: isInjectableFile(fileName) ? event.document.getText() : undefined,
+            dom:
+              ['hot', 'partial-reload'].indexOf(action) !== -1
+                ? event.document.getText()
+                : undefined,
             fileName: filePathFromRoot
           },
-          extName === '.css' ? 'refreshcss' : isInjectableFile(fileName)  ? 'hot': 'reload'
+          action
         );
       }, this.debounceTimeout);
     });
+  }
+
+  private getReloadingActionType(fileName: string): BroadcastActions {
+    const extName = path.extname(fileName);
+    const isCSS = extName === '.css';
+    const isInjectable = isInjectableFile(fileName);
+
+    if (isCSS) {
+      return 'refreshcss';
+    }
+
+    if (isInjectable) {
+      return this.reloadingStrategy;
+    }
+
+    return 'reload';
   }
 
   private listenServer() {
@@ -171,15 +203,51 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
     });
   }
 
-  private broadcastWs(data: any, action: 'reload' | 'hot' | 'refreshcss' = 'reload') {
+  private broadcastWs(
+    data: { dom?: string; fileName: string },
+    action: BroadcastActions = 'reload'
+  ) {
     if (!this.ws) return;
 
-     //TODO: WE SHOULD SEND DATA TO REQURIED CLIENT
-    this.ws.clients.forEach(client => {
+    let clients: WebSocket[] = this.ws.clients as any;
+
+    //TODO: WE SHOULD WATCH ALL FILE. FOR NOW, THE LIB WORKS ONLY FOR HTML
+    if (isInjectableFile(data.fileName)) {
+      clients = this.wsWatcherList.reduce(
+        (allClients, { client, watchingPaths }) => {
+          if (this.isInWatchingList(data.fileName, watchingPaths))
+            allClients.push(client);
+          return allClients;
+        },
+        [] as WebSocket[]
+      );
+    }
+
+    clients.forEach(client => {
       if (client.readyState === WebSocket.OPEN) {
         client.send(JSON.stringify({ data, action }));
       }
     });
+  }
+
+  isInWatchingList(target: string, dirList: string[]) {
+    for (let i = 0; i < dirList.length; i++) {
+      let dir = dirList[i];
+
+      //TODO: THIS IS NOT THE BEST WAY. IF FOLDER CONTANTS `.`, this will not work
+      if (!path.extname(dir)) {
+        dir = urlJoin(dir, this.indexFile);
+      }
+
+      if (target.startsWith('/')) target = target.substr(1);
+      if (dir.startsWith('/')) dir = dir.substr(1);
+
+      if (dir === target) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private attachWSListeners() {
@@ -189,6 +257,13 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
 
     this.ws.on('connection', ws => {
       ws.send(JSON.stringify({ action: 'connected' }));
+      ws.on('message', (_data: string) => {
+        const { watchList } = JSON.parse(_data);
+        if (watchList) {
+          this.addToWsWatcherList(ws as any, watchList);
+        }
+      });
+      ws.on('close', () => this.removeFromWsWatcherList(ws as any));
     });
 
     this.ws.on('close', () => {
@@ -206,6 +281,19 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
     });
   }
 
+  private removeFromWsWatcherList(client: WebSocket) {
+    const index = this.wsWatcherList.findIndex(e => e.client === client);
+    if (index !== -1) {
+      this.wsWatcherList.splice(index, 1);
+    }
+  }
+
+  private addToWsWatcherList(client: WebSocket, watchDirs: string | string[]) {
+    const _watchDirs = Array.isArray(watchDirs) ? watchDirs : [watchDirs];
+
+    this.wsWatcherList.push({ client, watchingPaths: _watchDirs });
+  }
+
   private applyMiddlware(req: IncomingMessage, res: ServerResponse) {
     this.middlewares.forEach(middleware => {
       middleware(req, res);
@@ -220,18 +308,17 @@ export class LiveServerPlusPlus implements ILiveServerPlusPlus {
 
     const file = req.file!; //file comes from one of middlware
     const filePath = path.isAbsolute(file) ? file : path.join(cwd!, file);
-    const fileStream = readFileStream(filePath);
+    const contentType = req.contentType || '';
+    const fileStream = readFileStream(
+      filePath,
+      contentType.indexOf('image') !== -1 ? undefined : 'utf8'
+    );
 
-    let isJustNowStreamStarted = true;
-    fileStream.on('data', data => {
-      if (isJustNowStreamStarted && isInjectableFile(filePath)) {
-        res.write(INJECTED_TEXT);
-        isJustNowStreamStarted = false;
-      }
-      res.write(data);
+    fileStream.on('open', () => {
+      // TOOD: MAY BE, WE SHOULD INJECT IT INSIDE <head> TAG (although browser are not smart enought)
+      if (isInjectableFile(filePath)) res.write(INJECTED_TEXT);
+      fileStream.pipe(res);
     });
-
-    fileStream.on('end', () => res.end());
 
     fileStream.on('error', err => {
       console.error('ERROR ', err);

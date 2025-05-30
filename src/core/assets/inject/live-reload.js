@@ -1,8 +1,11 @@
 (function() {
   window.__live_server_log__ = [];
 
+  const storageKeyIsThisFirstTime = 'IsThisFirstTime_Log_From_LiveServer++';
   const { DiffDOM } = diffDOM;
-  const dd = new DiffDOM({});
+  const dd = new DiffDOM({
+    trimNodeTextValue: true
+  });
   const bodyRegex = /<body>*>((.|[\n\r])*)<\/body>/im; // https://stackoverflow.com/a/3642850/6120338
   const log = (...args) => window.__live_server_log__.push(...args);
 
@@ -16,22 +19,34 @@
     const protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
     const address = protocol + window.location.host + '/_ws_lspp';
     const socket = new WebSocket(address);
+
     socket.onmessage = function(msg) {
       const res = JSON.parse(msg.data);
-      if (res.action === 'refreshcss') return refreshCSS();
-      if (res.action === 'reload') return fullBrowserReload();
-      if (res.action === 'hot') {
-        if (!res.data) return fullBrowserReload();
-        if (!isSameUrl(res.data.fileName, location.pathname)) return;
-        if (res.data.dom) updateDOM(res.data.dom);
+      const { action, data } = res;
+      if (action === 'refreshcss') return refreshCSS();
+      if (action === 'reload') return fullBrowserReload();
+      if (action === 'hot') return updateDOM(data.dom);
+      if (action === 'partial-reload') return fullHTMLRerender(data.dom);
+    };
+
+    socket.onopen = event => {
+      log(event);
+      socket.send(JSON.stringify({ watchList: getWatchList() }));
+      if (!sessionStorage.getItem(storageKeyIsThisFirstTime)) {
+        console.log('Live Server++: connected!');
+        sessionStorage.setItem(storageKeyIsThisFirstTime, true);
       }
     };
 
-    if (!sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer++')) {
-      console.log('Live reload enabled.');
-      sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer++', true);
-    }
+    socket.onerror = event => {
+      log(event);
+      console.log(`Live Server++: Opps! Can't able to connect.`);
+    };
   });
+
+  function getWatchList() {
+    return [window.location.pathname];
+  }
 
   function updateDOM(html) {
     tryOneOf(onDemandHTMLRender, fullHTMLRerender, fullBrowserReload)(html);
@@ -42,7 +57,6 @@
     const template = document.createElement('body');
     template.innerHTML = body;
     document.body.replaceWith(template);
-    template.style.visibility = '';
   }
 
   function onDemandHTMLRender(html) {
@@ -82,26 +96,66 @@
 
   // THIS FUNCTION IS MODIFIED FROM `https://www.npmjs.com/package/live-server`
   function refreshCSS() {
-    var sheets = [].slice.call(document.getElementsByTagName('link'));
-    var head = document.getElementsByTagName('head')[0];
-    for (var i = 0; i < sheets.length; ++i) {
-      var elem = sheets[i];
-      var parent = elem.parentElement || head;
+    const sheets = [].slice.call(document.getElementsByTagName('link'));
+    const head = document.getElementsByTagName('head')[0];
+    for (let i = 0; i < sheets.length; ++i) {
+      const elem = sheets[i];
+
+      const href = elem.getAttribute('href');
+      if (!href || href.startsWith('http')) continue;
+
+      const parent = elem.parentElement || head;
       parent.removeChild(elem);
-      var rel = elem.rel;
+      const rel = elem.rel;
       if (
-        (elem.href && typeof rel != 'string') ||
+        (href && typeof rel != 'string') ||
         rel.length == 0 ||
         rel.toLowerCase() == 'stylesheet'
       ) {
-        var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
-        elem.href =
+        const url = href.replace(/(&|\?)_cacheOverride=\d+/, '');
+        elem.setAttribute(
+          'href',
           url +
-          (url.indexOf('?') >= 0 ? '&' : '?') +
-          '_cacheOverride=' +
-          new Date().valueOf();
+            (url.indexOf('?') >= 0 ? '&' : '?') +
+            '_cacheOverride=' +
+            new Date().valueOf()
+        );
       }
       parent.appendChild(elem);
+    }
+  }
+
+  function refreshJS() {
+    const links = [...document.querySelectorAll('script[src]')].filter(e => {
+      if (!e.getAttribute || e.getAttribute('data-live-server-ignore'))
+        return false;
+      const src = e.getAttribute('src') || '';
+      return !src.startsWith('http'); // Target links are local scripts
+    });
+    const body = document.querySelector('body');
+    for (let i = 0; i < links.length; ++i) {
+      const link = links[i];
+      const parent = link.parentElement || body;
+      parent.removeChild(link);
+
+      setTimeout(() => {
+        const src = link.getAttribute('src');
+        const newLink = document.createElement('script');
+        link.getAttributeNames().forEach(name => {
+          newLink.setAttribute(name, link.getAttribute(name));
+        });
+
+        if (src) {
+          var url = src.replace(/(&|\?)_cacheOverride=\d+/, '');
+          newLink.src =
+            url +
+            (url.indexOf('?') >= 0 ? '&' : '?') +
+            '_cacheOverride=' +
+            new Date().valueOf();
+        }
+
+        parent.appendChild(newLink);
+      }, 50);
     }
   }
 })();
