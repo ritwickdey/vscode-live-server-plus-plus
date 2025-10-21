@@ -1,0 +1,23 @@
+{
+  "name": "lspp-sms-server",
+  "version": "0.1.0",
+  "description": "Small webhook/service to send job texts via Twilio",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "@sentry/node": "^7.0.0",
+    "body-parser": "^1.20.2",
+    "express": "^4.18.2",
+    "multer": "^2.0.2",
+    "nodemailer": "^7.0.9",
+    "sqlite3": "^5.1.6",
+    "stripe": "^12.0.0",
+    "twilio": "^4.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}

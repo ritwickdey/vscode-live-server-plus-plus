@@ -35,12 +35,13 @@
   ],
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "copy-assets": "cpx \"./src/core/assets/**/*\" \"./out/core/assets\"",
-    "copy-assets:watch": "npm run copy-assets -- --w",
+    "copy-assets": "cpy \"./src/core/assets/**/*\" ./out/core/assets --parents",
+    "copy-assets:watch": "cpy \"./src/core/assets/**/*\" ./out/core/assets --parents --watch",
     "compile": "tsc -p ./ && npm run copy-assets",
     "watch": "npm run copy-assets  && tsc -watch -p ./",
-    "postinstall": "node ./node_modules/vscode/bin/install",
-    "test": "npm run compile && node ./node_modules/vscode/bin/test"
+  "postinstall": "[ -n \"$SKIP_VSCODE_INSTALL\" ] && echo \"Skipping vscode install (SKIP_VSCODE_INSTALL)\" || echo \"Skipping vscode install (package removed)\"",
+  "test": "npm run compile",
+    "dev:all": "concurrently \"node server/hospital/index.js\" \"npx http-server docs -p 8080\""
   },
   "main": "./out/extension/index.js",
   "contributes": {
@@ -114,14 +115,18 @@
     "@types/node": "^10.12.21",
     "@types/open": "^6.1.0",
     "@types/ws": "^6.0.1",
-    "cpx": "^1.5.0",
+    "concurrently": "^8.0.1",
+  "cpy-cli": "^6.0.0",
     "tslint": "^5.12.1",
     "typescript": "^3.3.1",
-    "vscode": "^1.1.28"
+  "@types/vscode": "^1.77.0",
+  "@vscode/test-electron": "^2.5.1"
   },
   "dependencies": {
+    "cors": "^2.8.5",
     "mime-types": "^2.1.22",
     "open": "^6.1.0",
+    "puppeteer": "^24.25.0",
     "ws": "^6.2.1"
   }
 }

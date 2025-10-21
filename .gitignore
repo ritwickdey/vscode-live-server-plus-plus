@@ -1,4 +1,7 @@
-out
+# Runtime artifacts
+server/lspp.db
+server/server.log
+server/node_modules/
+node_modules/
+out-*.zip
 node_modules
-.vscode-test/
-*.vsix

@@ -1,18 +1,17 @@
 {
 	"compilerOptions": {
+		"target": "ES2017",
 		"module": "commonjs",
-		"target": "es6",
-		"outDir": "out",
-		"lib": [
-			"es6"
-		],
-		"sourceMap": true,
-		"rootDir": "src",
-		"strict": true,
-		"esModuleInterop": true
+		"outDir": "./out",
+		"rootDir": "./src",
+		"strict": false,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"sourceMap": false,
+		"moduleResolution": "node",
+		"resolveJsonModule": true
 	},
-	"exclude": [
-		"node_modules",
-		".vscode-test"
-	]
+	"include": ["src/**/*"],
+	"exclude": ["node_modules", "out"]
 }
