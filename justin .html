@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Cyberpunk Mini Juego Funcional</title>
+<style>
+  body { margin:0; overflow:hidden; background:#000; }
+  #missionText, #healthText {
+    position: absolute;
+    color: white;
+    font-size: 20px;
+    left: 10px;
+    top: 10px;
+    font-family: sans-serif;
+  }
+  #healthText { top: 40px; color: red; }
+</style>
+</head>
+<body>
+<div id="missionText">Acércate al NPC azul para iniciar misión</div>
+<div id="healthText">Salud: 100</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+// ===== ESCENA, CÁMARA, RENDERER =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a0a);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(0,5,10);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0,1,0);
+controls.update();
+
+// ===== LUCES =====
+const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+scene.add(ambient);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+dirLight.position.set(5,10,5);
+scene.add(dirLight);
+
+// ===== SUELO =====
+const floorGeo = new THREE.PlaneGeometry(100,100);
+const floorMat = new THREE.MeshStandardMaterial({color:0x111111});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI/2;
+scene.add(floor);
+
+// ===== EDIFICIOS =====
+for(let i=-40;i<40;i+=8){
+    for(let j=-40;j<40;j+=8){
+        const h = Math.random()*10 + 5;
+        const building = new THREE.Mesh(
+            new THREE.BoxGeometry(6,h,6),
+            new THREE.MeshStandardMaterial({color:0x3300ff, emissive:0x5500ff, emissiveIntensity:0.3})
+        );
+        building.position.set(i,h/2,j);
+        scene.add(building);
+    }
+}
+
+// ===== JUGADOR =====
+const playerGeo = new THREE.BoxGeometry(1,2,1);
+const playerMat = new THREE.MeshStandardMaterial({color:0x00ff00});
+const player = new THREE.Mesh(playerGeo, playerMat);
+player.position.set(0,1,0);
+scene.add(player);
+
+// ===== ENEMIGOS =====
+const enemies = [];
+for(let i=0;i<3;i++){
+    const e = new THREE.Mesh(
+        new THREE.BoxGeometry(1,2,1),
+        new THREE.MeshStandardMaterial({color:0xff0000})
+    );
+    e.position.set(Math.random()*20-10,1,Math.random()*20-10);
+    scene.add(e);
+    enemies.push(e);
+}
+
+// ===== NPCS =====
+const npcs = [];
+for(let i=0;i<2;i++){
+    const n = new THREE.Mesh(
+        new THREE.BoxGeometry(1,2,1),
+        new THREE.MeshStandardMaterial({color:0x0000ff})
+    );
+    n.position.set(Math.random()*20-10,1,Math.random()*20-10);
+    scene.add(n);
+    npcs.push(n);
+}
+
+// ===== MOVIMIENTO =====
+const keys = {};
+document.addEventListener('keydown', e=>keys[e.key]=true);
+document.addEventListener('keyup', e=>keys[e.key]=false);
+
+// ===== DISPAROS =====
+const bullets = [];
+document.addEventListener('keydown', e=>{
+    if(e.key === " "){
+        const bGeo = new THREE.BoxGeometry(0.2,0.2,1);
+        const bMat = new THREE.MeshStandardMaterial({color:0xffff00});
+        const bullet = new THREE.Mesh(bGeo,bMat);
+        bullet.position.set(player.position.x,1.2,player.position.z);
+        bullets.push(bullet);
+        scene.add(bullet);
+    }
+});
+
+// ===== HUD =====
+let playerHealth = 100;
+const healthText = document.getElementById("healthText");
+const missionText = document.getElementById("missionText");
+let missionDone = false;
+
+// ===== ANIMACIÓN =====
+function animate(){
+    requestAnimationFrame(animate);
+    const speed = 0.2;
+
+    // Mover jugador
+    if(keys["w"]) player.position.z -= speed;
+    if(keys["s"]) player.position.z += speed;
+    if(keys["a"]) player.position.x -= speed;
+    if(keys["d"]) player.position.x += speed;
+
+    // Enemigos siguen jugador
+    enemies.forEach(e=>{
+        const dir = new THREE.Vector3().subVectors(player.position,e.position).normalize();
+        e.position.addScaledVector(dir, 0.05);
+
+        // Colisión simple con jugador
+        if(player.position.distanceTo(e.position)<1.5){
+            playerHealth -= 0.5;
+        }
+    });
+
+    // Balas
+    bullets.forEach((b,index)=>{
+        b.position.z -= 0.5;
+        enemies.forEach((e,ei)=>{
+            if(b.position.distanceTo(e.position)<1){
+                scene.remove(e);
+                enemies.splice(ei,1);
+                scene.remove(b);
+                bullets.splice(index,1);
+            }
+        });
+    });
+
+    // Actualizar HUD
+    healthText.innerHTML = `Salud: ${Math.max(0,Math.floor(playerHealth))}`;
+
+    // Misiones
+    npcs.forEach(n=>{
+        if(!missionDone && player.position.distanceTo(n.position)<2){
+            missionDone = true;
+            missionText.innerHTML = "¡Misión completada! Habla con otro NPC para seguir la historia.";
+        }
+    });
+
+    renderer.render(scene,camera);
+}
+animate();
+
+// ===== AJUSTE DE VENTANA =====
+window.addEventListener('resize', ()=>{
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
