@@ -12,7 +12,7 @@
   window.addEventListener('DOMContentLoaded', () => {
     if (!('WebSocket' in window)) {
       return console.error(
-        'Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.'
+        'Your browser does NOT support WebSockets required for live reload. Please upgrade.'
       );
     }
 
